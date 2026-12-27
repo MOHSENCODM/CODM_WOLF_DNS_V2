@@ -1,0 +1,57 @@
+
+name: Build Xray Core for Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Android App
+        uses: actions/checkout@v4
+
+      - name: Checkout Xray Library
+        uses: actions/checkout@v4
+        with:
+          repository: 2dust/AndroidLibXrayLite
+          path: xray-lib
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: xray-lib/go.mod
+
+      - name: Install Gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android NDK
+        run: |
+          sdkmanager --install "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+
+      - name: Build Xray AAR
+        working-directory: xray-lib
+        run: |
+          mkdir -p assets data
+          bash gen_assets.sh download
+          cp -v data/*.dat assets/
+          gomobile init
+          go mod tidy
+          gomobile bind -v -androidapi 24 -trimpath -ldflags="-s -w -buildid= -checklinkname=0" ./
+
+      - name: Upload Xray Library
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-android-aar
+          path: xray-lib/libv2ray*.aar
+          if-no-files-found: error
