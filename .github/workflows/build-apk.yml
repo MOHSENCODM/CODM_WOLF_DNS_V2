@@ -1,11 +1,10 @@
-
 name: Build CODM WOLF DNS APK
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -18,7 +17,7 @@ jobs:
       - name: Download Xray AAR
         run: |
           mkdir -p app/libs
-          curl -fL \
+          curl -fL --retry 5 --retry-delay 5 \
             https://github.com/MOHSENCODM/CODM_WOLF_DNS_V2/releases/download/v1.0.0-xray/libv2ray.aar \
             -o app/libs/libv2ray.aar
 
@@ -44,9 +43,54 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Verify APK integrity
+        shell: bash
+        run: |
+          set -e
+
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          test -f "$APK"
+          ls -lh "$APK"
+
+          unzip -t "$APK"
+
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" \
+            -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+
+          "$BUILD_TOOLS/aapt" dump badging "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+
+          sha256sum "$APK"
+
+      - name: Prepare release files
+        run: |
+          mkdir -p release
+
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            release/CODM-WOLF-DNS-V2.apk
+
+          cd release
+
+          sha256sum CODM-WOLF-DNS-V2.apk \
+            > CODM-WOLF-DNS-V2.sha256
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CODM-WOLF-DNS-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: release/CODM-WOLF-DNS-V2.apk
+          compression-level: 0
           if-no-files-found: error
+
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "test-${GITHUB_RUN_ID}" \
+            --target "${GITHUB_SHA}" \
+            --title "CODM WOLF DNS V2 Test Build ${GITHUB_RUN_NUMBER}" \
+            --notes "Debug APK verified by GitHub Actions. Direct download without ZIP extraction." \
+            --prerelease \
+            release/CODM-WOLF-DNS-V2.apk \
+            release/CODM-WOLF-DNS-V2.sha256
