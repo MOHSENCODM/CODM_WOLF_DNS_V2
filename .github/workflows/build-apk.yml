@@ -1,0 +1,49 @@
+
+name: Build CODM WOLF DNS APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Xray AAR
+        run: |
+          mkdir -p app/libs
+          curl -fL \
+            https://github.com/MOHSENCODM/CODM_WOLF_DNS_V2/releases/download/v1.0.0-xray/libv2ray.aar \
+            -o app/libs/libv2ray.aar
+
+      - name: Verify AAR
+        run: |
+          ls -lh app/libs/libv2ray.aar
+          unzip -t app/libs/libv2ray.aar
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build Debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CODM-WOLF-DNS-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
